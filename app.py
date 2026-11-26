@@ -244,7 +244,8 @@ defaults = {
     "mcq_finished": False,
     "mcq_saved": False,
     "mcq_selected_answer": None,
-    "mcq_topic": "Multiple Choice Quiz"
+    "mcq_topic": "Multiple Choice Quiz",
+    "flashcard_explanations": {}
 }
 
 for key, value in defaults.items():
@@ -343,6 +344,31 @@ Rules:
         raise ValueError("The generated flashcards were empty.")
 
     return cleaned_cards
+
+
+def explain_flashcard(question, answer, topic="General"):
+    """Generate a beginner-friendly explanation for one flashcard."""
+    prompt = f"""You are a patient tutor. Explain this flashcard in simple, clear language.
+
+Topic: {topic}
+Question: {question}
+Correct answer: {answer}
+
+Write a concise explanation with these parts:
+1. Meaning: explain the answer in easy words.
+2. Example: give one short, relevant example.
+3. Remember: give one useful takeaway.
+
+Keep the explanation focused on the supplied answer. Do not change its meaning."""
+    response = ollama.generate(
+        model="qwen2.5:3b",
+        prompt=prompt,
+        options={"temperature": 0.4, "num_predict": 350, "repeat_penalty": 1.15}
+    )
+    explanation = str(response.get("response", "")).strip()
+    if not explanation:
+        raise ValueError("The AI returned an empty explanation.")
+    return explanation
 
 
 # --------------------------------------------------
@@ -1140,6 +1166,18 @@ elif page == "Generate Flashcards":
                 st.markdown("**Answer:**")
                 st.write(card["answer"])
                 st.caption(f"🎚️ Difficulty: {card.get('difficulty', difficulty)}  ·  🏷️ Category: {category}")
+                explanation_key = f"generated_{index - 1}"
+                if st.button("💡 Explain with AI", key=f"explain_generated_{index - 1}"):
+                    try:
+                        with st.spinner("AI tutor is preparing an explanation..."):
+                            st.session_state.flashcard_explanations[explanation_key] = explain_flashcard(
+                                card["question"], card["answer"], st.session_state.topic
+                            )
+                    except Exception as error:
+                        st.error(f"Could not generate an explanation: {error}")
+                if explanation_key in st.session_state.flashcard_explanations:
+                    st.markdown("**🧠 AI Explanation**")
+                    st.info(st.session_state.flashcard_explanations[explanation_key])
 
         col1, col2 = st.columns(2)
 
@@ -1631,6 +1669,19 @@ elif page == "Saved Flashcards":
                 st.markdown("**Answer:**")
                 st.write(card["answer"])
                 st.caption(f"🎚️ Difficulty: {card.get('difficulty', 'Medium')}  ·  🏷️ Category: {card.get('category', 'General')}")
+
+                explanation_key = f"saved_{card['id']}"
+                if st.button("💡 Explain with AI", key=f"explain_saved_{card['id']}"):
+                    try:
+                        with st.spinner("AI tutor is preparing an explanation..."):
+                            st.session_state.flashcard_explanations[explanation_key] = explain_flashcard(
+                                card["question"], card["answer"], card["topic"]
+                            )
+                    except Exception as error:
+                        st.error(f"Could not generate an explanation: {error}")
+                if explanation_key in st.session_state.flashcard_explanations:
+                    st.markdown("**🧠 AI Explanation**")
+                    st.info(st.session_state.flashcard_explanations[explanation_key])
 
                 st.caption(f"Created: {card['created_at']}")
 
