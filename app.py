@@ -1,13 +1,15 @@
 
 import streamlit as st
 import ollama
-import sqlite3
+import os
 import json
 import re
 import random
 from io import BytesIO
 from datetime import datetime, date, timedelta
 from xml.sax.saxutils import escape
+
+from Scripts.supabase_client import render_auth, get_supabase_client, current_user_id
 
 from pypdf import PdfReader
 
@@ -19,6 +21,12 @@ from reportlab.platypus import (
     Paragraph,
     Spacer,
     PageBreak
+)
+
+st.set_page_config(
+    page_title="FlashcardGeniusAI",
+    page_icon="🧠",
+    layout="wide"
 )
 
 
@@ -37,12 +45,6 @@ if "default_card_count" not in st.session_state:
 # --------------------------------------------------
 # PAGE CONFIGURATION
 # --------------------------------------------------
-
-st.set_page_config(
-    page_title="FlashcardGeniusAI",
-    page_icon="🧠",
-    layout="wide"
-)
 
 
 # --------------------------------------------------
@@ -121,103 +123,183 @@ p, label, [data-testid="stMarkdownContainer"] {{
 </style>
 """, unsafe_allow_html=True)
 
+# --------------------------------------------------
+# AUTHENTICATION GATE
+# --------------------------------------------------
+
+render_auth()
+if not st.session_state.get("authenticated", False):
+    st.stop()
+
+supabase = get_supabase_client()
+USER_ID = current_user_id()
+
 
 # --------------------------------------------------
-# DATABASE
+# SUPABASE DATABASE ACCESS
 # --------------------------------------------------
 
-DB_NAME = "flashcards.db"
+TABLE_FLASHCARDS = "fcg_flashcards"
+TABLE_HISTORY = "fcg_practice_history"
+TABLE_MISTAKES = "fcg_mistake_notebook"
 
 
-def get_connection():
-    return sqlite3.connect(DB_NAME)
+def _rows(table, order="id", descending=True):
+    query = supabase.table(table).select("*").order(order, desc=descending)
+    return query.execute().data or []
 
 
-def initialize_database():
-
-    conn = get_connection()
-    cursor = conn.cursor()
-
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS flashcards (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            topic TEXT,
-            question TEXT,
-            answer TEXT,
-            created_at TEXT,
-            difficulty TEXT DEFAULT 'Medium',
-            is_favorite INTEGER DEFAULT 0,
-            category TEXT DEFAULT 'General',
-            next_review TEXT,
-            interval_days INTEGER DEFAULT 0,
-            repetitions INTEGER DEFAULT 0,
-            last_reviewed TEXT
-        )
-    """)
-
-    # Migrate older databases without losing saved cards.
-    cursor.execute("PRAGMA table_info(flashcards)")
-    columns = [column[1] for column in cursor.fetchall()]
-
-    if "created_at" not in columns:
-        cursor.execute(
-            "ALTER TABLE flashcards ADD COLUMN created_at TEXT"
-        )
-
-    if "difficulty" not in columns:
-        cursor.execute(
-            "ALTER TABLE flashcards ADD COLUMN difficulty TEXT DEFAULT 'Medium'"
-        )
-
-    if "is_favorite" not in columns:
-        cursor.execute(
-            "ALTER TABLE flashcards ADD COLUMN is_favorite INTEGER DEFAULT 0"
-        )
-
-    if "category" not in columns:
-        cursor.execute("ALTER TABLE flashcards ADD COLUMN category TEXT DEFAULT 'General'")
-
-    if "next_review" not in columns:
-        cursor.execute("ALTER TABLE flashcards ADD COLUMN next_review TEXT")
-
-    if "interval_days" not in columns:
-        cursor.execute("ALTER TABLE flashcards ADD COLUMN interval_days INTEGER DEFAULT 0")
-
-    if "repetitions" not in columns:
-        cursor.execute("ALTER TABLE flashcards ADD COLUMN repetitions INTEGER DEFAULT 0")
-
-    if "last_reviewed" not in columns:
-        cursor.execute("ALTER TABLE flashcards ADD COLUMN last_reviewed TEXT")
-
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS practice_history (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            topic TEXT,
-            total_questions INTEGER,
-            correct_answers INTEGER,
-            accuracy REAL,
-            completed_at TEXT
-        )
-    """)
-
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS mistake_notebook (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            topic TEXT,
-            question TEXT,
-            correct_answer TEXT,
-            user_answer TEXT,
-            source TEXT,
-            created_at TEXT,
-            mastered INTEGER DEFAULT 0
-        )
-    """)
-
-    conn.commit()
-    conn.close()
+def save_flashcards(cards, topic, difficulty="Medium", category="General"):
+    now = datetime.now().isoformat(timespec="seconds")
+    records = []
+    for card in cards:
+        records.append({
+            "user_id": USER_ID,
+            "topic": topic,
+            "question": card["question"],
+            "answer": card["answer"],
+            "created_at": now,
+            "difficulty": card.get("difficulty", difficulty),
+            "is_favorite": False,
+            "category": card.get("category", category),
+            "next_review": date.today().isoformat(),
+            "interval_days": 0,
+            "repetitions": 0,
+            "last_reviewed": None,
+        })
+    if records:
+        supabase.table(TABLE_FLASHCARDS).insert(records).execute()
 
 
-initialize_database()
+def get_saved_flashcards():
+    records = _rows(TABLE_FLASHCARDS)
+    return [{
+        "id": r["id"], "topic": r.get("topic", ""),
+        "question": r.get("question", ""), "answer": r.get("answer", ""),
+        "created_at": r.get("created_at", ""),
+        "difficulty": r.get("difficulty") or "Medium",
+        "is_favorite": bool(r.get("is_favorite")),
+        "category": r.get("category") or "General",
+        "next_review": r.get("next_review"),
+        "interval_days": r.get("interval_days") or 0,
+        "repetitions": r.get("repetitions") or 0,
+        "last_reviewed": r.get("last_reviewed")
+    } for r in records]
+
+
+def update_flashcard(card_id, topic, question, answer, difficulty, category="General"):
+    supabase.table(TABLE_FLASHCARDS).update({
+        "topic": topic, "question": question, "answer": answer,
+        "difficulty": difficulty, "category": category
+    }).eq("id", card_id).eq("user_id", USER_ID).execute()
+
+
+def toggle_flashcard_favorite(card_id, is_favorite):
+    supabase.table(TABLE_FLASHCARDS).update({"is_favorite": bool(is_favorite)}).eq("id", card_id).eq("user_id", USER_ID).execute()
+
+
+def record_flashcard_review(card_id, was_correct):
+    response = (supabase.table(TABLE_FLASHCARDS).select("interval_days,repetitions")
+                .eq("id", card_id).eq("user_id", USER_ID).limit(1).execute())
+    if not response.data:
+        return None
+    row = response.data[0]
+    interval_days = int(row.get("interval_days") or 0)
+    repetitions = int(row.get("repetitions") or 0)
+    if was_correct:
+        next_interval = 1 if repetitions == 0 else (3 if repetitions == 1 else min(max(interval_days * 2, 7), 60))
+        repetitions += 1
+    else:
+        next_interval, repetitions = 1, 0
+    today = date.today()
+    due_date = today + timedelta(days=next_interval)
+    supabase.table(TABLE_FLASHCARDS).update({
+        "interval_days": next_interval, "repetitions": repetitions,
+        "last_reviewed": today.isoformat(), "next_review": due_date.isoformat()
+    }).eq("id", card_id).eq("user_id", USER_ID).execute()
+    return due_date.isoformat()
+
+
+def get_due_flashcards():
+    today = date.today().isoformat()
+    response = (supabase.table(TABLE_FLASHCARDS).select("*")
+                .or_(f"next_review.is.null,next_review.lte.{today}")
+                .order("next_review").execute())
+    return [{
+        "id": r["id"], "topic": r.get("topic", ""),
+        "question": r.get("question", ""), "answer": r.get("answer", ""),
+        "created_at": r.get("created_at", ""),
+        "difficulty": r.get("difficulty") or "Medium",
+        "is_favorite": bool(r.get("is_favorite")),
+        "category": r.get("category") or "General",
+        "next_review": r.get("next_review"),
+        "interval_days": r.get("interval_days") or 0,
+        "repetitions": r.get("repetitions") or 0,
+        "last_reviewed": r.get("last_reviewed")
+    } for r in (response.data or [])]
+
+
+def calculate_learning_streak(history):
+    active_days = set()
+    for row in history:
+        try:
+            value = row[4]
+            active_days.add(datetime.fromisoformat(str(value).replace("Z", "+00:00")).date())
+        except (TypeError, ValueError):
+            continue
+    if not active_days:
+        return 0
+    current = date.today() if date.today() in active_days else date.today() - timedelta(days=1)
+    streak = 0
+    while current in active_days:
+        streak += 1
+        current -= timedelta(days=1)
+    return streak
+
+
+def delete_flashcard(card_id):
+    supabase.table(TABLE_FLASHCARDS).delete().eq("id", card_id).eq("user_id", USER_ID).execute()
+
+
+def save_practice_history(topic, total, correct):
+    accuracy = (correct / total) * 100 if total else 0
+    supabase.table(TABLE_HISTORY).insert({
+        "user_id": USER_ID, "topic": topic, "total_questions": total,
+        "correct_answers": correct, "accuracy": accuracy,
+        "completed_at": datetime.now().isoformat(timespec="seconds")
+    }).execute()
+
+
+def save_mistake(topic, question, correct_answer, user_answer, source):
+    supabase.table(TABLE_MISTAKES).insert({
+        "user_id": USER_ID, "topic": topic or "General", "question": question,
+        "correct_answer": correct_answer, "user_answer": user_answer,
+        "source": source, "created_at": datetime.now().isoformat(timespec="seconds"),
+        "mastered": False
+    }).execute()
+
+
+def get_mistakes(include_mastered=True):
+    query = supabase.table(TABLE_MISTAKES).select("*").order("id", desc=True)
+    if not include_mastered:
+        query = query.eq("mastered", False)
+    rows = query.execute().data or []
+    return [(r.get("id"), r.get("topic"), r.get("question"), r.get("correct_answer"),
+             r.get("user_answer"), r.get("source"), r.get("created_at"), int(bool(r.get("mastered")))) for r in rows]
+
+
+def update_mistake_status(mistake_id, mastered):
+    supabase.table(TABLE_MISTAKES).update({"mastered": bool(mastered)}).eq("id", mistake_id).eq("user_id", USER_ID).execute()
+
+
+def delete_mistake(mistake_id):
+    supabase.table(TABLE_MISTAKES).delete().eq("id", mistake_id).eq("user_id", USER_ID).execute()
+
+
+def get_practice_history():
+    rows = _rows(TABLE_HISTORY)
+    return [(r.get("topic"), r.get("total_questions"), r.get("correct_answers"),
+             r.get("accuracy"), r.get("completed_at")) for r in rows]
 
 
 # --------------------------------------------------
@@ -391,304 +473,6 @@ def extract_pdf_text(uploaded_file):
 
 
 # --------------------------------------------------
-# SAVE FLASHCARDS
-# --------------------------------------------------
-
-def save_flashcards(cards, topic, difficulty="Medium", category="General"):
-
-    conn = get_connection()
-    cursor = conn.cursor()
-
-    created_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
-    for card in cards:
-        cursor.execute("""
-            INSERT INTO flashcards
-            (topic, question, answer, created_at, difficulty, category, next_review)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        """, (
-            topic,
-            card["question"],
-            card["answer"],
-            created_at,
-            card.get("difficulty", difficulty),
-            card.get("category", category),
-            datetime.now().strftime("%Y-%m-%d")
-        ))
-
-    conn.commit()
-    conn.close()
-
-
-# --------------------------------------------------
-# GET SAVED FLASHCARDS
-# --------------------------------------------------
-
-def get_saved_flashcards():
-
-    conn = get_connection()
-    cursor = conn.cursor()
-
-    cursor.execute("""
-        SELECT id, topic, question, answer, created_at, difficulty, is_favorite, category, next_review, interval_days, repetitions, last_reviewed
-        FROM flashcards
-        ORDER BY id DESC
-    """)
-
-    rows = cursor.fetchall()
-    conn.close()
-
-    return [
-        {
-            "id": row[0],
-            "topic": row[1],
-            "question": row[2],
-            "answer": row[3],
-            "created_at": row[4],
-            "difficulty": row[5] or "Medium",
-            "is_favorite": bool(row[6]),
-            "category": row[7] or "General",
-            "next_review": row[8],
-            "interval_days": row[9] or 0,
-            "repetitions": row[10] or 0,
-            "last_reviewed": row[11]
-        }
-        for row in rows
-    ]
-
-
-# --------------------------------------------------
-# UPDATE SAVED FLASHCARD
-# --------------------------------------------------
-
-def update_flashcard(card_id, topic, question, answer, difficulty, category="General"):
-
-    conn = get_connection()
-    cursor = conn.cursor()
-
-    cursor.execute("""
-        UPDATE flashcards
-        SET topic = ?, question = ?, answer = ?, difficulty = ?, category = ?
-        WHERE id = ?
-    """, (topic, question, answer, difficulty, category, card_id))
-
-    conn.commit()
-    conn.close()
-
-
-# --------------------------------------------------
-# TOGGLE FLASHCARD FAVORITE
-# --------------------------------------------------
-
-def toggle_flashcard_favorite(card_id, is_favorite):
-
-    conn = get_connection()
-    cursor = conn.cursor()
-
-    cursor.execute(
-        "UPDATE flashcards SET is_favorite = ? WHERE id = ?",
-        (1 if is_favorite else 0, card_id)
-    )
-
-    conn.commit()
-    conn.close()
-
-
-# --------------------------------------------------
-# SPACED REPETITION SCHEDULING
-# --------------------------------------------------
-
-def record_flashcard_review(card_id, was_correct):
-    """Update a simple spaced-repetition schedule for a saved flashcard."""
-    conn = get_connection()
-    cursor = conn.cursor()
-    cursor.execute("SELECT interval_days, repetitions FROM flashcards WHERE id = ?", (card_id,))
-    row = cursor.fetchone()
-    if row is None:
-        conn.close()
-        return None
-
-    interval_days, repetitions = row
-    interval_days = interval_days or 0
-    repetitions = repetitions or 0
-
-    if was_correct:
-        next_interval = 1 if repetitions == 0 else (3 if repetitions == 1 else min(max(interval_days * 2, 7), 60))
-        repetitions += 1
-    else:
-        next_interval = 1
-        repetitions = 0
-
-    today = date.today()
-    due_date = today + timedelta(days=next_interval)
-    cursor.execute("""
-        UPDATE flashcards
-        SET interval_days = ?, repetitions = ?, last_reviewed = ?, next_review = ?
-        WHERE id = ?
-    """, (next_interval, repetitions, today.isoformat(), due_date.isoformat(), card_id))
-    conn.commit()
-    conn.close()
-    return due_date.isoformat()
-
-
-def get_due_flashcards():
-    today = date.today().isoformat()
-    conn = get_connection()
-    cursor = conn.cursor()
-    cursor.execute("""
-        SELECT id, topic, question, answer, created_at, difficulty, is_favorite,
-               category, next_review, interval_days, repetitions, last_reviewed
-        FROM flashcards
-        WHERE next_review IS NULL OR next_review <= ?
-        ORDER BY COALESCE(next_review, '0000-00-00'), id DESC
-    """, (today,))
-    rows = cursor.fetchall()
-    conn.close()
-    return [{
-        "id": r[0], "topic": r[1], "question": r[2], "answer": r[3],
-        "created_at": r[4], "difficulty": r[5] or "Medium",
-        "is_favorite": bool(r[6]), "category": r[7] or "General",
-        "next_review": r[8], "interval_days": r[9] or 0,
-        "repetitions": r[10] or 0, "last_reviewed": r[11]
-    } for r in rows]
-
-
-def calculate_learning_streak(history):
-    """Count consecutive calendar days with at least one completed practice."""
-    active_days = set()
-    for row in history:
-        try:
-            active_days.add(datetime.strptime(row[4], "%Y-%m-%d %H:%M:%S").date())
-        except (TypeError, ValueError):
-            continue
-    if not active_days:
-        return 0
-    today = date.today()
-    current = today if today in active_days else today - timedelta(days=1)
-    if current not in active_days:
-        return 0
-    streak = 0
-    while current in active_days:
-        streak += 1
-        current -= timedelta(days=1)
-    return streak
-
-
-# --------------------------------------------------
-# DELETE FLASHCARD
-# --------------------------------------------------
-
-def delete_flashcard(card_id):
-
-    conn = get_connection()
-    cursor = conn.cursor()
-
-    cursor.execute(
-        "DELETE FROM flashcards WHERE id = ?",
-        (card_id,)
-    )
-
-    conn.commit()
-    conn.close()
-
-
-# --------------------------------------------------
-# SAVE PRACTICE HISTORY
-# --------------------------------------------------
-
-def save_practice_history(topic, total, correct):
-
-    accuracy = (correct / total) * 100 if total else 0
-
-    conn = get_connection()
-    cursor = conn.cursor()
-
-    cursor.execute("""
-        INSERT INTO practice_history
-        (topic, total_questions, correct_answers, accuracy, completed_at)
-        VALUES (?, ?, ?, ?, ?)
-    """, (
-        topic,
-        total,
-        correct,
-        accuracy,
-        datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    ))
-
-    conn.commit()
-    conn.close()
-
-
-# --------------------------------------------------
-# MISTAKE NOTEBOOK
-# --------------------------------------------------
-
-def save_mistake(topic, question, correct_answer, user_answer, source):
-    conn = get_connection()
-    cursor = conn.cursor()
-    cursor.execute("""
-        INSERT INTO mistake_notebook
-        (topic, question, correct_answer, user_answer, source, created_at, mastered)
-        VALUES (?, ?, ?, ?, ?, ?, 0)
-    """, (
-        topic or "General", question, correct_answer, user_answer, source,
-        datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    ))
-    conn.commit()
-    conn.close()
-
-
-def get_mistakes(include_mastered=True):
-    conn = get_connection()
-    cursor = conn.cursor()
-    if include_mastered:
-        cursor.execute("SELECT id, topic, question, correct_answer, user_answer, source, created_at, mastered FROM mistake_notebook ORDER BY id DESC")
-    else:
-        cursor.execute("SELECT id, topic, question, correct_answer, user_answer, source, created_at, mastered FROM mistake_notebook WHERE mastered = 0 ORDER BY id DESC")
-    rows = cursor.fetchall()
-    conn.close()
-    return rows
-
-
-def update_mistake_status(mistake_id, mastered):
-    conn = get_connection()
-    cursor = conn.cursor()
-    cursor.execute("UPDATE mistake_notebook SET mastered = ? WHERE id = ?", (1 if mastered else 0, mistake_id))
-    conn.commit()
-    conn.close()
-
-
-def delete_mistake(mistake_id):
-    conn = get_connection()
-    cursor = conn.cursor()
-    cursor.execute("DELETE FROM mistake_notebook WHERE id = ?", (mistake_id,))
-    conn.commit()
-    conn.close()
-
-
-# --------------------------------------------------
-# GET PRACTICE HISTORY
-# --------------------------------------------------
-
-def get_practice_history():
-
-    conn = get_connection()
-    cursor = conn.cursor()
-
-    cursor.execute("""
-        SELECT topic, total_questions, correct_answers,
-               accuracy, completed_at
-        FROM practice_history
-        ORDER BY id DESC
-    """)
-
-    rows = cursor.fetchall()
-    conn.close()
-
-    return rows
-
-
-# --------------------------------------------------
 # PDF GENERATION
 # --------------------------------------------------
 
@@ -810,53 +594,41 @@ def export_flashcards_csv(cards):
 
 
 def import_flashcards(records):
-    """Validate and import records without replacing existing flashcards."""
-    conn = get_connection()
-    cursor = conn.cursor()
     imported = 0
     skipped = 0
-
     for record in records:
         if not isinstance(record, dict):
             skipped += 1
             continue
-
         topic = str(record.get("topic", "")).strip()
         question = str(record.get("question", "")).strip()
         answer = str(record.get("answer", "")).strip()
-
         if not topic or not question or not answer:
             skipped += 1
             continue
-
         difficulty = str(record.get("difficulty") or "Medium").strip()
         if difficulty not in ["Easy", "Medium", "Hard"]:
             difficulty = "Medium"
         category = str(record.get("category") or "General").strip() or "General"
-        created_at = str(record.get("created_at") or datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
-        next_review = record.get("next_review") or datetime.now().strftime("%Y-%m-%d")
-
         try:
-            is_favorite = 1 if record.get("is_favorite") in [1, True, "1", "true", "True"] else 0
+            is_favorite = record.get("is_favorite") in [1, True, "1", "true", "True"]
             interval_days = max(0, int(record.get("interval_days") or 0))
             repetitions = max(0, int(record.get("repetitions") or 0))
         except (TypeError, ValueError):
-            is_favorite, interval_days, repetitions = 0, 0, 0
-
-        cursor.execute("""
-            INSERT INTO flashcards
-            (topic, question, answer, created_at, difficulty, is_favorite,
-             category, next_review, interval_days, repetitions, last_reviewed)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, (
-            topic, question, answer, created_at, difficulty, is_favorite,
-            category, str(next_review), interval_days, repetitions,
-            record.get("last_reviewed")
-        ))
-        imported += 1
-
-    conn.commit()
-    conn.close()
+            is_favorite, interval_days, repetitions = False, 0, 0
+        payload = {
+            "user_id": USER_ID, "topic": topic, "question": question, "answer": answer,
+            "created_at": str(record.get("created_at") or datetime.now().isoformat(timespec="seconds")),
+            "difficulty": difficulty, "is_favorite": is_favorite, "category": category,
+            "next_review": str(record.get("next_review") or date.today().isoformat()),
+            "interval_days": interval_days, "repetitions": repetitions,
+            "last_reviewed": record.get("last_reviewed")
+        }
+        try:
+            supabase.table(TABLE_FLASHCARDS).insert(payload).execute()
+            imported += 1
+        except Exception:
+            skipped += 1
     return imported, skipped
 
 
@@ -892,7 +664,12 @@ if st.sidebar.button("🌗 Switch Theme", use_container_width=True):
     st.session_state.app_theme = "Light" if st.session_state.app_theme == "Dark" else "Dark"
     st.rerun()
 
-st.sidebar.caption("Powered by Ollama AI")
+st.sidebar.caption(f"Signed in: {st.session_state.get('auth_email', 'Student')}")
+if st.sidebar.button("Log out", use_container_width=True):
+    from Scripts.supabase_client import logout
+    logout()
+    st.rerun()
+st.sidebar.caption("AI: Ollama · qwen2.5:3b | Database: Supabase")
 
 
 # --------------------------------------------------
@@ -2040,8 +1817,8 @@ elif page == "Settings":
     st.subheader("ℹ️ Application Information")
     info_col1, info_col2 = st.columns(2)
     info_col1.metric("AI Model", "qwen2.5:3b")
-    info_col2.metric("Database", "SQLite")
-    st.caption("Your flashcards and practice history remain stored in flashcards.db. Changing the theme or preferences does not delete your saved data.")
+    info_col2.metric("Database", "Supabase PostgreSQL")
+    st.caption("Your flashcards, practice history, and mistakes are stored securely in Supabase PostgreSQL under your signed-in account. Changing preferences does not delete your saved data.")
 
 
 # --------------------------------------------------
@@ -2049,4 +1826,4 @@ elif page == "Settings":
 # --------------------------------------------------
 
 st.sidebar.markdown("---")
-st.sidebar.caption("FlashcardGeniusAI | Learn Smarter 🧠")
+st.sidebar.caption("FlashcardGeniusAI | Supabase Cloud Database | Learn Smarter 🧠")
