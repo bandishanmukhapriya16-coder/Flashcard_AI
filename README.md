@@ -124,8 +124,8 @@ python -m pip install -r requirements.txt
 3. Fill in `.env`:
 
 ```env
-SUPABASE_URL=https://ocnzcgoihehftehykcjm.supabase.co
-SUPABASE_PUBLISHABLE_KEY=sb_publishable_DVtNTOBw81QB59ZcdxJKnA_zpsbJzKy
+SUPABASE_URL=
+SUPABASE_PUBLISHABLE_KEY=
 ```
 
 Do not put a service-role/secret key in this application. Never commit `.env` to GitHub.
