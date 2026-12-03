@@ -124,8 +124,13 @@ python -m pip install -r requirements.txt
 3. Fill in `.env`:
 
 ```env
+<<<<<<< HEAD
 SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
 SUPABASE_PUBLISHABLE_KEY=YOUR_PUBLISHABLE_KEY
+=======
+SUPABASE_URL=
+SUPABASE_PUBLISHABLE_KEY=
+>>>>>>> a072aee278187823815e9504a125db0c8a08f8b4
 ```
 
 Do not put a service-role/secret key in this application. Never commit `.env` to GitHub.
@@ -191,6 +196,7 @@ Use [`docs/test_plan.md`](docs/test_plan.md) to test authentication, CRUD, quiz/
 
 Follow [`docs/SCREENSHOTS_README.md`](docs/SCREENSHOTS_README.md) and add genuine screenshots from your running application to a `screenshots/` folder before submission. Suggested screenshots:
 
+<<<<<<< HEAD
 1. Login/registration screen.
 2. Dashboard after signing in.
 3. Flashcards generated from a topic or PDF.
@@ -199,6 +205,33 @@ Follow [`docs/SCREENSHOTS_README.md`](docs/SCREENSHOTS_README.md) and add genuin
 6. Mistake notebook and spaced-repetition page.
 7. Learning analytics and practice history.
 8. Supabase Table Editor showing the three `fcg_` tables (hide personal emails/IDs).
+=======
+## 📸 Application Screenshots
+
+### 1. Login and Registration
+![Login](./screenshots/01-login.png)
+
+### 2. Dashboard
+![Dashboard](./screenshots/02-dashboard.png)
+
+### 3. Flashcard Generation
+![Flashcard Generation](./screenshots/03-generate.png)
+
+### 4. Saved Flashcards and CRUD Controls
+![Saved Flashcards](./screenshots/04-saved-cards.png)
+
+### 5. Quiz Results
+![Quiz Results](./screenshots/05-quiz.png)
+
+### 6. Mistake Notebook
+![Mistake Notebook](./screenshots/06-mistakes.png)
+
+### 7. Learning Analytics and History
+![Analytics](./screenshots/07-analytics.png)
+
+### 8. Supabase Tables
+![Supabase Tables](./screenshots/08-supabase-tables.png)
+>>>>>>> a072aee278187823815e9504a125db0c8a08f8b4
 
 The app requires a reachable Ollama service for AI generation. For deployment, use a host where the Ollama model can run or configure a secured reachable model service; a typical serverless Streamlit host cannot automatically access Ollama running on your personal computer. Configure secrets through the hosting provider's secret manager, not a committed `.env` file.
 
