@@ -1,5 +1,6 @@
 # Submission screenshots
 
+Capture these from your own running application after configuring Supabase and Ollama. Do not use mock screenshots as proof of a working application.
 
 - `01-login.png` — registration/login page
 - `02-dashboard.png` — dashboard after login

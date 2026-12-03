@@ -1,22 +1,5 @@
-
-# Environment variables and secrets
 .env
-.streamlit/secrets.toml
-
-# Python virtual environments
 .venv/
-venv/
-
-# Python cache
 __pycache__/
-*.py[cod]
-
-# Local databases
-*.db
-
-# IDE files
-.vscode/
-.idea/
-
-# Operating system files
-.DS_Store
+*.pyc
+flashcards.db
