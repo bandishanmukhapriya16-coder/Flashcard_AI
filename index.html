@@ -1,343 +1,222 @@
- 
+```html
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#101329">
+
     <title>FlashcardGeniusAI | Your AI Study Companion</title>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
 
-        body {
-            font-family: Arial, sans-serif;
-            background: #101329;
-            color: #f5f6ff;
-            line-height: 1.6;
-        }
-
-        header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 22px 8%;
-            background: #171b38;
-            border-bottom: 1px solid #292e50;
-        }
-
-        .logo {
-            font-size: 23px;
-            font-weight: bold;
-            color: #a99aff;
-        }
-
-        nav a {
-            color: #e4e5f5;
-            text-decoration: none;
-            margin-left: 25px;
-            font-size: 14px;
-        }
-
-        nav a:hover {
-            color: #b4a4ff;
-        }
-
-        .hero {
-            min-height: 570px;
-            padding: 100px 8%;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 45px;
-            background:
-                radial-gradient(circle at 80% 30%, #38316e 0%, transparent 35%),
-                #101329;
-        }
-
-        .hero-content {
-            max-width: 650px;
-        }
-
-        .tag {
-            display: inline-block;
-            background: #29244e;
-            color: #c3b8ff;
-            padding: 8px 16px;
-            border-radius: 30px;
-            font-size: 13px;
-            margin-bottom: 22px;
-        }
-
-        h1 {
-            font-size: clamp(38px, 5vw, 62px);
-            line-height: 1.15;
-            margin-bottom: 22px;
-        }
-
-        h1 span {
-            color: #aa98ff;
-        }
-
-        .hero p {
-            color: #c1c4d9;
-            font-size: 17px;
-            max-width: 570px;
-            margin-bottom: 30px;
-        }
-
-        .button {
-            display: inline-block;
-            background: #8b75ed;
-            color: white;
-            padding: 14px 25px;
-            border-radius: 9px;
-            text-decoration: none;
-            font-weight: bold;
-            transition: 0.2s;
-        }
-
-        .button:hover {
-            background: #735bd5;
-            transform: translateY(-2px);
-        }
-
-        .hero-card {
-            width: 310px;
-            padding: 28px;
-            border: 1px solid #45416f;
-            background: #1c2040;
-            border-radius: 20px;
-            box-shadow: 0 20px 60px #0005;
-        }
-
-        .hero-card h3 {
-            margin-bottom: 20px;
-            color: #c4b8ff;
-        }
-
-        .sample-card {
-            background: #292d51;
-            border-radius: 12px;
-            padding: 18px;
-            margin-top: 13px;
-        }
-
-        .sample-card small {
-            color: #b5a5ff;
-        }
-
-        .sample-card p {
-            margin-top: 7px;
-            font-size: 15px;
-            color: white;
-        }
-
-        section {
-            padding: 75px 8%;
-        }
-
-        .section-heading {
-            text-align: center;
-            margin-bottom: 45px;
-        }
-
-        .section-heading h2 {
-            font-size: 34px;
-            margin-bottom: 10px;
-        }
-
-        .section-heading p {
-            color: #b8bad0;
-        }
-
-        .features {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-            gap: 22px;
-        }
-
-        .feature {
-            background: #1b1f3d;
-            border: 1px solid #303557;
-            border-radius: 15px;
-            padding: 26px;
-            transition: 0.2s;
-        }
-
-        .feature:hover {
-            transform: translateY(-5px);
-            border-color: #8b75ed;
-        }
-
-        .feature .emoji {
-            font-size: 32px;
-            margin-bottom: 15px;
-        }
-
-        .feature h3 {
-            margin-bottom: 10px;
-            color: #c0b3ff;
-        }
-
-        .feature p {
-            color: #b8bad0;
-            font-size: 14px;
-        }
-
-        .technology {
-            background: #171b35;
-        }
-
-        .tech-list {
-            display: flex;
-            justify-content: center;
-            flex-wrap: wrap;
-            gap: 15px;
-        }
-
-        .tech {
-            padding: 13px 22px;
-            border: 1px solid #45416f;
-            background: #242849;
-            border-radius: 10px;
-            color: #d1c8ff;
-            font-weight: bold;
-        }
-
-        .cta {
-            text-align: center;
-            background: linear-gradient(135deg, #29234f, #171b38);
-            border-radius: 20px;
-            padding: 55px 20px;
-        }
-
-        .cta h2 {
-            font-size: 32px;
-            margin-bottom: 12px;
-        }
-
-        .cta p {
-            color: #c1c4d9;
-            margin-bottom: 25px;
-        }
-
-        footer {
-            text-align: center;
-            padding: 25px;
-            color: #999dbb;
-            background: #0b0e20;
-            font-size: 13px;
-        }
-
-        @media (max-width: 750px) {
-            header {
-                flex-direction: column;
-                gap: 15px;
-            }
-
-            nav a {
-                margin: 0 8px;
-            }
-
-            .hero {
-                flex-direction: column;
-                text-align: center;
-                padding: 70px 6%;
-            }
-
-            .hero-card {
-                width: 100%;
-                max-width: 350px;
-            }
-        }
-    </style>
+    <!-- External CSS -->
+    <link rel="stylesheet" href="static/css/style.css">
 </head>
+
 <body>
 
-<header>
-    <div class="logo">✨ FlashcardGeniusAI</div>
-    <nav>
-        <a href="#home">Home</a>
-        <a href="#features">Features</a>
-        <a href="#technology">Technology</a>
-        <a href="#about">About</a>
-    </nav>
-</header>
+    <!-- Header -->
+    <header>
+        <div class="logo">✨ FlashcardGeniusAI</div>
 
-<main>
-    <section class="hero" id="home">
-        <div class="hero-content">
-            <span class="tag">AI-Powered Learning Platform</span>
-            <h1>Study Smarter with <span>FlashcardGeniusAI</span></h1>
-            <p>
-                Turn your topics and PDF notes into intelligent flashcards.
-                Practice with quizzes, review mistakes, track your progress,
-                and make learning more organized with AI.
-            </p>
-            <a class="button" href="#features">Explore Features →</a>
-        </div>
+        <nav>
+            <a href="#home">Home</a>
+            <a href="#features">Features</a>
+            <a href="#technology">Technology</a>
+            <a href="#about">About</a>
+        </nav>
+    </header>
 
-        <div class="hero-card">
-            <h3>📚 Your Smart Study Space</h3>
+    <main>
 
-            <div class="sample-card">
-                <small>QUESTION</small>
-                <p>What is Artificial Intelligence?</p>
+        <!-- Hero Section -->
+        <section class="hero" id="home">
+
+            <div class="hero-content">
+                <span class="tag">AI-Powered Learning Platform</span>
+
+                <h1>
+                    Study Smarter with
+                    <span>FlashcardGeniusAI</span>
+                </h1>
+
+                <p>
+                    Turn your topics and PDF notes into intelligent flashcards.
+                    Practice with quizzes, review mistakes, track your progress,
+                    and make learning more organized with AI.
+                </p>
+
+                <a class="button" href="#features">
+                    Explore Features →
+                </a>
             </div>
 
-            <div class="sample-card">
-                <small>ANSWER</small>
-                <p>AI enables machines to perform tasks that typically require human intelligence.</p>
+            <div class="hero-card">
+                <h3>📚 Your Smart Study Space</h3>
+
+                <div class="sample-card">
+                    <small>QUESTION</small>
+                    <p>What is Artificial Intelligence?</p>
+                </div>
+
+                <div class="sample-card">
+                    <small>ANSWER</small>
+                    <p>
+                        AI enables machines to perform tasks that
+                        typically require human intelligence.
+                    </p>
+                </div>
+
+                <div class="sample-card">
+                    <small>YOUR PROGRESS</small>
+                    <p>Learn • Practice • Improve</p>
+                </div>
             </div>
 
-            <div class="sample-card">
-                <small>YOUR PROGRESS</small>
-                <p>Learn • Practice • Improve</p>
-            </div>
-        </div>
-    </section>
+        </section>
 
-    <section id="features">
-        <div class="section-heading">
-            <h2>Everything You Need to Learn</h2>
-            <p>Powerful features designed to improve your study experience.</p>
-        </div>
+        <!-- Features Section -->
+        <section id="features">
 
-        <div class="features">
-            <div class="feature">
-                <div class="emoji">🤖</div>
-                <h3>AI Flashcard Generation</h3>
-                <p>Generate question-and-answer flashcards from topics using AI.</p>
+            <div class="section-heading">
+                <h2>Everything You Need to Learn</h2>
+                <p>
+                    Powerful features designed to improve your study experience.
+                </p>
             </div>
 
-            <div class="feature">
-                <div class="emoji">📄</div>
-                <h3>PDF Learning</h3>
-                <p>Upload PDF notes and transform study material into flashcards.</p>
+            <div class="features">
+
+                <div class="feature">
+                    <div class="emoji">🤖</div>
+                    <h3>AI Flashcard Generation</h3>
+                    <p>
+                        Generate question-and-answer flashcards
+                        from topics using AI.
+                    </p>
+                </div>
+
+                <div class="feature">
+                    <div class="emoji">📄</div>
+                    <h3>PDF Learning</h3>
+                    <p>
+                        Upload PDF notes and transform study
+                        material into flashcards.
+                    </p>
+                </div>
+
+                <div class="feature">
+                    <div class="emoji">🧠</div>
+                    <h3>Smart Practice</h3>
+                    <p>
+                        Practice with interactive flashcards
+                        and test your understanding.
+                    </p>
+                </div>
+
+                <div class="feature">
+                    <div class="emoji">📝</div>
+                    <h3>Quiz System</h3>
+                    <p>
+                        Take quizzes and evaluate your
+                        understanding of different topics.
+                    </p>
+                </div>
+
+                <div class="feature">
+                    <div class="emoji">🎯</div>
+                    <h3>Mistake Tracking</h3>
+                    <p>
+                        Save incorrect answers and revisit
+                        them to improve your learning.
+                    </p>
+                </div>
+
+                <div class="feature">
+                    <div class="emoji">📊</div>
+                    <h3>Learning Analytics</h3>
+                    <p>
+                        Monitor your study activity and
+                        review your learning progress.
+                    </p>
+                </div>
+
+                <div class="feature">
+                    <div class="emoji">⭐</div>
+                    <h3>Favorite Flashcards</h3>
+                    <p>
+                        Save important flashcards for
+                        quick access and revision.
+                    </p>
+                </div>
+
+                <div class="feature">
+                    <div class="emoji">🔄</div>
+                    <h3>Spaced Repetition</h3>
+                    <p>
+                        Organize revision sessions to revisit
+                        learning material over time.
+                    </p>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- Technology Section -->
+        <section class="technology" id="technology">
+
+            <div class="section-heading">
+                <h2>Built With Modern Technology</h2>
+                <p>
+                    Technologies powering the FlashcardGeniusAI experience.
+                </p>
             </div>
 
-            <div class="feature">
-                <div class="emoji">🧠</div>
-                <h3>Smart Practice</h3>
-                <p>Practice with interactive flashcards and test your understanding.</p>
+            <div class="tech-list">
+                <div class="tech">Python</div>
+                <div class="tech">Streamlit</div>
+                <div class="tech">Ollama</div>
+                <div class="tech">Qwen 2.5:3b</div>
+                <div class="tech">Supabase</div>
+                <div class="tech">PostgreSQL</div>
+                <div class="tech">HTML</div>
+                <div class="tech">CSS</div>
+                <div class="tech">JavaScript</div>
             </div>
 
-            <div class="feature">
-                <div class="emoji">📝</div>
-                <h3>Quiz System</h3>
-                <p>Take quizzes and evaluate your understanding of different topics.</p>
+        </section>
+
+        <!-- About Section -->
+        <section id="about">
+
+            <div class="cta">
+                <h2>Make Every Study Session Count</h2>
+
+                <p>
+                    Create flashcards, practice actively,
+                    learn from mistakes, and keep track
+                    of your progress.
+                </p>
+
+                <a class="button" href="#home">
+                    Start Learning Smarter ↑
+                </a>
             </div>
 
-            <div class="feature">
-                <div class="emoji">🎯</div>
-                <h3>Mistake Tracking</h3>
-                <p>Save incorrect answers and revisit them to improve your learning.</p>
-            </div>
+        </section>
 
-            <div class="feature">
-                <div class="emoji">📊</div>
-                <h3>Learning Analytics
+    </main>
+
+    <!-- Footer -->
+    <footer>
+        <p>
+            © 2026 FlashcardGeniusAI.
+            AI-powered learning, made smarter.
+        </p>
+    </footer>
+
+    <!-- External JavaScript -->
+    <script src="static/js/script.js"></script>
+
+</body>
+</html>
+```
